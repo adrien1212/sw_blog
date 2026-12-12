@@ -1,5 +1,5 @@
 +++
-title = "Create RAG with Spring AI - RetrievalAugmentationAdvisor"
+title = "Create RAG with Spring AI - Modular RAG with RetrievalAugmentationAdvisor"
 series = ["Spring AI"]
 date = "2026-12-08"
 +++
@@ -211,6 +211,44 @@ Rewritten query: What is the vacation policy for part-time employees? -> 3 chunk
 Without the transformer, the vector store would have received only `"And for part-time workers?"`. With it, the vector store receives a complete question, finds the relevant chunks, and the model can answer the follow-up correctly.
 
 The rewritten query is used only for retrieval. The conversation history stored in `spring_ai_chat_memory` still contains the user's original questions, and the final prompt sent to the LLM uses the original question too (`{query}` in the template).
+
+## Why a modular RAG matters
+
+Fixing follow-up questions was our reason to switch, but the main benefit of `RetrievalAugmentationAdvisor` is more general: you can change one piece of the RAG without touching the others.
+
+### One block vs a chain of slots
+
+`QuestionAnswerAdvisor` is a single block. You can only change its settings (`topK`, threshold, prompt). How it searches, what it searches with, and what it does with the results are fixed inside.
+
+```text
+question ──▶ [ QuestionAnswerAdvisor: search + prompt ] ──▶ LLM
+                  (only settings are adjustable)
+```
+
+`RetrievalAugmentationAdvisor` is a chain of slots, each defined by an interface. Any class that implements the interface can go in the slot. Here is the full chain, with what we put in each slot in this article:
+
+```text
+question ─▶ [QueryTransformer]* ─▶ [QueryExpander] ─▶ [DocumentRetriever] ─▶ [DocumentJoiner] ─▶ [DocumentPostProcessor]* ─▶ [QueryAugmenter] ─▶ LLM
+             Compression ✔          (empty)           VectorStore + log ✔   (default)           (empty)                   Contextual ✔
+
+* = a list: you can chain several.
+```
+
+The `QueryExpander` turns one query into several, and the `DocumentJoiner` merges the documents retrieved for each of them (by default, `ConcatenationDocumentJoiner` simply concatenates them and removes duplicates).
+
+### The benefits
+
+**1. Replace one piece without breaking the rest.** Adding hybrid search (vector + full-text), for example, means writing one class that implements `DocumentRetriever` and putting it in place of `VectorStoreDocumentRetriever`. The query rewriting and the prompt stay the same, because each piece only knows the interface of its neighbours.
+
+**2. Add a stage gradually.** We added query rewriting without touching the search or the prompt. Reranking would just be one more line: `.documentPostProcessors(...)`. Each improvement is small and separate, so it is easy to undo if it does not help.
+
+**3. Observe and debug each stage.** Our logging lambda only works because `DocumentRetriever` is an interface we can wrap. It shows what comes in (the rewritten question) and what goes out (chunks and scores) at one precise point. When an answer is wrong, these logs tell you whether the problem comes from retrieval or from generation.
+
+**4. Evaluate each stage separately.** You can measure retrieval alone ("is the expected chunk in the results?") without calling the LLM, then measure generation separately. A bad score then points to the stage to fix.
+
+**5. Use a different model per piece.** The rewriting uses its own `ChatClient.Builder` (the `clone()`). As mentioned in the tip above, it can use a small, fast model at temperature 0, while the answer uses a bigger one.
+
+**6. Go beyond a straight line.** The [Modular RAG paper](https://arxiv.org/abs/2407.21059) argues that modern RAG is not just "search then generate": a pipeline can route a question to different sources, run several searches and merge the results. In Spring AI, `QueryExpander` (several queries) and `DocumentJoiner` (merging) already make this possible. You could, for example, plug a second retriever on another data source and merge its results with the ones from pgvector.
 
 ## Conclusion
 
