@@ -52,6 +52,32 @@ Spring AI provides a second, modular RAG advisor: [`RetrievalAugmentationAdvisor
 | Post-retrieval | `DocumentPostProcessor` | Filters or reorders the retrieved documents (optional) |
 | Generation | `QueryAugmenter` | Injects the documents into the prompt sent to the LLM |
 
+Applied to our follow-up question, the flow looks like this:
+
+```text
+"And for part-time workers?"
+        │
+        ▼
+┌───────────────────┐   PRE-RETRIEVAL: improve the question
+│ rewrite / expand  │   → "What is the vacation policy for part-time employees?"
+└───────────────────┘
+        │
+        ▼
+┌───────────────────┐   RETRIEVAL: search
+│ similarity search │   → 5 chunks with a score ≥ 0.5
+└───────────────────┘
+        │
+        ▼
+┌───────────────────┐   POST-RETRIEVAL: clean up the results
+│ rerank / filter   │   → keep the 3 that really answer
+└───────────────────┘
+        │
+        ▼
+   GENERATION: prompt = rules + chunks + question → LLM
+```
+
+In this article we only fill the pre-retrieval, retrieval and generation steps. Post-retrieval is optional and stays empty for now.
+
 It lives in its own module:
 
 ```xml
