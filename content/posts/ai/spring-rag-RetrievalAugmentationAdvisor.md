@@ -4,6 +4,12 @@ series = ["Spring AI"]
 date = "2026-12-08"
 +++
 
+
+{{< notice tip >}} 
+GitHub project (modular-rag branch) : [https://github.com/adrien1212/RAG-springai-poc/tree/modular-rag](https://github.com/adrien1212/RAG-springai-poc/tree/modular-rag)
+{{< /notice >}} 
+
+
 In the [previous article](../spring-rag-conversation), we added conversations to our RAG application: a `MessageChatMemoryAdvisor` loads the history of the conversation and passes it to the model along with each new question. Retrieval itself was still handled by `QuestionAnswerAdvisor`, introduced in the [first article](../spring-rag) of the series.
 
 ```java
